@@ -916,7 +916,11 @@ function fromSupabaseRecord(record) {
     arti: record.arti,
     group: record.group,
     createdAt: record.createdAt,
-    progress: { ...record.progress }
+    progress: {
+      kanjiKana: record.progress.kanjiKana === true,
+      kanaArti: record.progress.kanaArti === true,
+      artiKanji: record.progress.artiKanji === true
+    }
   };
 }
 
@@ -1003,7 +1007,7 @@ function sameSyncCore(first, second) {
 
 function mergeProgress(first, second) {
   const keys = ['kanjiKana', 'kanaArti', 'artiKanji'];
-  return Object.fromEntries(keys.map(key => [key, Boolean(first && first[key]) || Boolean(second && second[key])]));
+  return Object.fromEntries(keys.map(key => [key, first?.[key] === true || second?.[key] === true]));
 }
 
 function setSyncStatus(message) {
@@ -1319,7 +1323,7 @@ async function syncWithSupabase() {
 
 // ========== Helpers ==========
 function isMastered(w) {
-  return w.progress.kanjiKana && w.progress.kanaArti && w.progress.artiKanji;
+  return w.progress.kanjiKana === true && w.progress.kanaArti === true && w.progress.artiKanji === true;
 }
 
 function getTodayGroup() {
@@ -1376,7 +1380,9 @@ function updateGroupSelects() {
 function renderDashboard() {
   const total = allWords.length;
   const mastered = allWords.filter(isMastered).length;
-  const inProgress = allWords.filter(w => !isMastered(w) && (w.progress.kanjiKana || w.progress.kanaArti || w.progress.artiKanji)).length;
+  const inProgress = allWords.filter(w => !isMastered(w) && (
+    w.progress.kanjiKana === true || w.progress.kanaArti === true || w.progress.artiKanji === true
+  )).length;
   const newWords = total - mastered - inProgress;
   const percent = total ? Math.round((mastered / total) * 100) : 0;
 
@@ -1640,7 +1646,7 @@ document.getElementById('btn-start-quiz').onclick = () => {
   quizAdvanceTimer = null;
   quizType = document.getElementById('quiz-type').value;
   const group = document.getElementById('quiz-group').value;
-  let pool = allWords.filter(w => !w.progress[quizType]);
+  let pool = allWords.filter(w => !w.progress || w.progress[quizType] !== true);
   if (group !== 'all') pool = pool.filter(w => w.group === group);
   if (pool.length === 0) {
     showToast('Tidak ada kosakata yang perlu diuji untuk tipe ini');

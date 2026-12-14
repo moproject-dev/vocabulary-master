@@ -1,0 +1,1607 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Vocabulary Master - Penghafalan Kosakata Jepang</title>
+<style>
+  :root {
+    --bg: #0f1419;
+    --surface: #1a2332;
+    --surface2: #243044;
+    --border: #2d3a4d;
+    --text: #e7ecf3;
+    --text-muted: #8b9cb3;
+    --primary: #3b82f6;
+    --primary-hover: #2563eb;
+    --success: #10b981;
+    --warning: #f59e0b;
+    --danger: #ef4444;
+    --accent: #8b5cf6;
+    --radius: 12px;
+    --shadow: 0 4px 24px rgba(0,0,0,0.35);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Noto Sans JP", "Yu Gothic", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    line-height: 1.5;
+  }
+  .app {
+    display: flex;
+    min-height: 100vh;
+  }
+  .sidebar {
+    width: 260px;
+    background: var(--surface);
+    border-right: 1px solid var(--border);
+    padding: 20px 0;
+    flex-shrink: 0;
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    overflow-y: auto;
+  }
+  .logo {
+    padding: 0 20px 20px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 16px;
+  }
+  .logo h1 {
+    font-size: 1.4rem;
+    font-weight: 700;
+    background: linear-gradient(135deg, #60a5fa, #a78bfa);
+    background-clip: text;
+    color: transparent;
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+  .logo p { font-size: 0.75rem; color: var(--text-muted); margin-top: 4px; }
+  .nav-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 20px;
+    cursor: pointer;
+    color: var(--text-muted);
+    transition: all 0.2s;
+    border-left: 3px solid transparent;
+  }
+  .nav-item:hover { background: var(--surface2); color: var(--text); }
+  .nav-item.active {
+    background: var(--surface2);
+    color: var(--primary);
+    border-left-color: var(--primary);
+    font-weight: 600;
+  }
+  .nav-item svg { width: 20px; height: 20px; flex-shrink: 0; }
+  .main {
+    flex: 1;
+    padding: 28px 32px;
+    max-width: 1400px;
+  }
+  .section { display: none; }
+  .section.active { display: block; }
+  h2 { font-size: 1.6rem; margin-bottom: 8px; }
+  .subtitle { color: var(--text-muted); margin-bottom: 24px; font-size: 0.95rem; }
+  .stats-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+    gap: 16px;
+    margin-bottom: 28px;
+  }
+  .stat-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 20px;
+    box-shadow: var(--shadow);
+  }
+  .stat-card .label { font-size: 0.8rem; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.5px; }
+  .stat-card .value { font-size: 2.2rem; font-weight: 700; margin-top: 4px; }
+  .stat-card .value.success { color: var(--success); }
+  .stat-card .value.warning { color: var(--warning); }
+  .stat-card .value.primary { color: var(--primary); }
+  .progress-bar {
+    height: 8px;
+    background: var(--surface2);
+    border-radius: 4px;
+    overflow: hidden;
+    margin-top: 12px;
+  }
+  .progress-fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--primary), var(--accent));
+    transition: width 0.5s ease;
+  }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 24px;
+    margin-bottom: 20px;
+    box-shadow: var(--shadow);
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.95rem;
+  }
+  th, td {
+    padding: 12px 14px;
+    text-align: left;
+    border-bottom: 1px solid var(--border);
+  }
+  th { color: var(--text-muted); font-weight: 600; font-size: 0.8rem; text-transform: uppercase; }
+  tr:hover td { background: var(--surface2); }
+  .kanji { font-size: 1.4rem; font-weight: 500; }
+  .kana { color: var(--primary); font-weight: 500; }
+  .arti { color: var(--text); }
+  .badge {
+    display: inline-block;
+    padding: 4px 10px;
+    border-radius: 20px;
+    font-size: 0.75rem;
+    font-weight: 600;
+  }
+  .badge.success { background: rgba(16,185,129,0.15); color: var(--success); }
+  .badge.warning { background: rgba(245,158,11,0.15); color: var(--warning); }
+  .badge.muted { background: var(--surface2); color: var(--text-muted); }
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 18px;
+    border-radius: 8px;
+    border: none;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s;
+    font-size: 0.95rem;
+  }
+  .btn-primary { background: var(--primary); color: white; }
+  .btn-primary:hover { background: var(--primary-hover); }
+  .btn-success { background: var(--success); color: white; }
+  .btn-success:hover { background: #059669; }
+  .btn-danger { background: var(--danger); color: white; }
+  .btn-danger:hover { background: #dc2626; }
+  .btn-secondary { background: var(--surface2); color: var(--text); border: 1px solid var(--border); }
+  .btn-secondary:hover { background: #2d3a4d; }
+  .btn-sm { padding: 6px 12px; font-size: 0.85rem; }
+  .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  textarea, input[type="text"], select, input[type="file"] {
+    width: 100%;
+    padding: 12px 14px;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    color: var(--text);
+    font-family: inherit;
+    font-size: 0.95rem;
+  }
+  textarea { min-height: 180px; resize: vertical; font-family: ui-monospace, monospace; }
+  .form-group { margin-bottom: 16px; }
+  label { display: block; margin-bottom: 6px; font-weight: 500; font-size: 0.9rem; }
+  .row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+  .row > * { flex: 1; min-width: 160px; }
+  /* Flashcard */
+  .flashcard-panel {
+    padding: clamp(18px, 4vw, 36px);
+    background:
+      radial-gradient(ellipse at 50% 42%, rgba(59,130,246,0.08), transparent 55%),
+      var(--surface);
+  }
+  .flashcard-panel .group-select {
+    width: min(100%, 360px);
+    margin: 0 auto 28px;
+  }
+  .flashcard-container {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 18px;
+  }
+  .flashcard {
+    width: 100%;
+    max-width: 640px;
+    height: clamp(280px, 42vw, 370px);
+    perspective: 1000px;
+    cursor: pointer;
+    outline: none;
+  }
+  .flashcard:focus-visible {
+    border-radius: 22px;
+    outline: 3px solid rgba(96,165,250,0.8);
+    outline-offset: 5px;
+  }
+  .flashcard-inner {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    transition: transform 0.65s cubic-bezier(0.2, 0.75, 0.25, 1);
+    transform-style: preserve-3d;
+  }
+  .flashcard.flipped .flashcard-inner { transform: rotateY(180deg); }
+  .flashcard-front, .flashcard-back {
+    position: absolute;
+    width: 100%;
+    height: 100%;
+    backface-visibility: hidden;
+    border-radius: 22px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    padding: 48px 28px 40px;
+    box-shadow: 0 18px 48px rgba(0,0,0,0.32);
+    border: 1px solid rgba(148,163,184,0.2);
+  }
+  .flashcard-front::before, .flashcard-back::before {
+    content: "";
+    position: absolute;
+    width: 240px;
+    height: 240px;
+    border-radius: 50%;
+    filter: blur(1px);
+    pointer-events: none;
+  }
+  .flashcard-front {
+    background: linear-gradient(145deg, #263b59 0%, #19283d 52%, #111827 100%);
+  }
+  .flashcard-front::before {
+    top: -135px;
+    right: -80px;
+    background: rgba(96,165,250,0.13);
+  }
+  .flashcard-back {
+    background: linear-gradient(145deg, #283c5a 0%, #1b2b44 52%, #111827 100%);
+    transform: rotateY(180deg);
+  }
+  .flashcard-back::before {
+    bottom: -155px;
+    left: -85px;
+    background: rgba(139,92,246,0.16);
+  }
+  .flashcard-label {
+    position: absolute;
+    top: 22px;
+    left: 24px;
+    color: #b7c8e0;
+    font-size: 0.7rem;
+    font-weight: 700;
+    letter-spacing: 0.16em;
+  }
+  .flashcard-front .kanji {
+    z-index: 1;
+    font-size: clamp(3.2rem, 9vw, 5.3rem);
+    line-height: 1.2;
+    text-align: center;
+    text-shadow: 0 5px 24px rgba(0,0,0,0.3);
+    overflow-wrap: anywhere;
+  }
+  .flashcard-back .kana {
+    z-index: 1;
+    color: #93c5fd;
+    font-size: clamp(1.8rem, 5vw, 2.5rem);
+    margin-bottom: 12px;
+    text-align: center;
+    overflow-wrap: anywhere;
+  }
+  .flashcard-back .arti {
+    z-index: 1;
+    max-width: 100%;
+    color: #d3deec;
+    font-size: clamp(1.1rem, 3.5vw, 1.5rem);
+    text-align: center;
+    overflow-wrap: anywhere;
+  }
+  .flashcard .hint {
+    z-index: 1;
+    position: absolute;
+    bottom: 20px;
+    margin-top: 0;
+    color: #a4b2c7;
+    font-size: 0.8rem;
+  }
+  #flash-mark-mastered {
+    width: 46px;
+    height: 46px;
+    min-width: 46px;
+    padding: 0;
+    justify-content: center;
+    border-radius: 12px;
+    box-shadow: 0 6px 18px rgba(16,185,129,0.18);
+  }
+  .flash-icon-btn {
+    width: 46px;
+    height: 46px;
+    padding: 0;
+    justify-content: center;
+    gap: 0;
+    border-radius: 12px;
+    font-size: 1.35rem;
+  }
+  .flash-icon-btn svg, #flash-mark-mastered svg {
+    width: 21px;
+    height: 21px;
+    flex-shrink: 0;
+  }
+  #flash-controls {
+    justify-content: center;
+    gap: 10px;
+  }
+  #flash-controls > * {
+    flex: 0 0 auto;
+    min-width: 0;
+  }
+  #flash-counter {
+    min-width: 72px;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+  }
+  @media (max-width: 540px) {
+    .flashcard-panel .group-select { margin-bottom: 22px; }
+    .flashcard { height: 290px; }
+    .flashcard-front, .flashcard-back { padding-left: 20px; padding-right: 20px; }
+    .flashcard-label { top: 18px; left: 20px; }
+    .flashcard .hint { bottom: 16px; }
+    #flash-controls { gap: 8px; }
+  }
+  /* Quiz */
+  .quiz-options {
+    display: grid;
+    gap: 12px;
+    margin-top: 20px;
+  }
+  .quiz-option {
+    padding: 16px 20px;
+    background: var(--surface2);
+    border: 2px solid var(--border);
+    border-radius: 10px;
+    cursor: pointer;
+    font-size: 1.15rem;
+    transition: all 0.2s;
+    text-align: center;
+  }
+  .quiz-option:hover { border-color: var(--primary); background: #1e3a5f; }
+  .quiz-option.correct { border-color: var(--success); background: rgba(16,185,129,0.15); }
+  .quiz-option.wrong { border-color: var(--danger); background: rgba(239,68,68,0.15); }
+  .quiz-question {
+    font-size: 2.8rem;
+    text-align: center;
+    margin: 20px 0;
+    min-height: 80px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .feedback {
+    margin-top: 16px;
+    padding: 16px;
+    border-radius: 10px;
+    text-align: center;
+    font-weight: 600;
+  }
+  .feedback.correct { background: rgba(16,185,129,0.15); color: var(--success); }
+  .feedback.wrong { background: rgba(239,68,68,0.15); color: var(--danger); }
+  .search-box { margin-bottom: 16px; }
+  .empty-state {
+    text-align: center;
+    padding: 60px 20px;
+    color: var(--text-muted);
+  }
+  .empty-state svg { width: 64px; height: 64px; margin-bottom: 16px; opacity: 0.5; }
+  .modal-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.7);
+    display: none;
+    align-items: center;
+    justify-content: center;
+    z-index: 1000;
+  }
+  .modal-overlay.show { display: flex; }
+  .modal {
+    background: var(--surface);
+    border-radius: 16px;
+    padding: 24px;
+    width: 90%;
+    max-width: 480px;
+    border: 1px solid var(--border);
+  }
+  .modal h3 { margin-bottom: 16px; }
+  .toast {
+    position: fixed;
+    bottom: 24px;
+    right: 24px;
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    padding: 14px 20px;
+    border-radius: 10px;
+    box-shadow: var(--shadow);
+    z-index: 2000;
+    display: none;
+    max-width: 360px;
+  }
+  .toast.show { display: block; animation: slideIn 0.3s ease; }
+  @keyframes slideIn { from { transform: translateY(20px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+  .group-select { margin-bottom: 16px; }
+  @media (max-width: 900px) {
+    .app { flex-direction: column; }
+    .sidebar { width: 100%; height: auto; position: relative; border-right: none; border-bottom: 1px solid var(--border); }
+    .nav-item { padding: 10px 16px; }
+    .main { padding: 20px 16px; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar">
+    <div class="logo">
+      <h1>Vocabulary Master</h1>
+      <p>Penghafalan Kosakata Jepang</p>
+    </div>
+    <nav>
+      <div class="nav-item active" data-section="dashboard">
+        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"/></svg>
+        Dashboard
+      </div>
+      <div class="nav-item" data-section="import">
+        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/></svg>
+        Import Kosakata
+      </div>
+      <div class="nav-item" data-section="flashcard">
+        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/></svg>
+        Flashcard
+      </div>
+      <div class="nav-item" data-section="latihan">
+        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"/></svg>
+        Latihan
+      </div>
+      <div class="nav-item" data-section="bank">
+        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4"/></svg>
+        Bank Hafalan
+      </div>
+      <div class="nav-item" data-section="data">
+        <svg fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4m0 5c0 2.21-3.582 4-8 4s-8-1.79-8-4"/></svg>
+        Data & Backup
+      </div>
+    </nav>
+  </aside>
+
+  <main class="main">
+    <!-- DASHBOARD -->
+    <section id="dashboard" class="section active">
+      <h2>Dashboard</h2>
+      <p class="subtitle">Ringkasan perkembangan hafalan kamu</p>
+      <div class="stats-grid" id="stats-grid"></div>
+      <div class="card">
+        <h3 style="margin-bottom:16px;">Progres per Kelompok</h3>
+        <div id="groups-table"></div>
+      </div>
+    </section>
+
+    <!-- IMPORT -->
+    <section id="import" class="section">
+      <h2>Import Kosakata</h2>
+      <p class="subtitle">Tempel data dari Excel (kolom: Kanji &nbsp;|&nbsp; Kana &nbsp;|&nbsp; Arti). Bisa tab atau koma sebagai pemisah.</p>
+      <div class="card">
+        <div class="form-group">
+          <label>Nama Kelompok (opsional, default tanggal hari ini)</label>
+          <input type="text" id="group-name" placeholder="Contoh: 10 Desember 2026">
+        </div>
+        <div class="form-group">
+          <label>Tempel data di sini</label>
+          <textarea id="import-text" placeholder="食べる	たべる	Makan&#10;飲む	のむ	Minum&#10;働く	はたらく	Bekerja"></textarea>
+        </div>
+        <div class="row">
+          <button class="btn btn-primary" id="btn-import">Import Kosakata</button>
+          <button class="btn btn-secondary" id="btn-clear-import">Bersihkan</button>
+        </div>
+        <div id="import-result" style="margin-top:16px;"></div>
+      </div>
+      <div class="card">
+        <h3 style="margin-bottom:12px;">Kelola Kelompok</h3>
+        <div id="manage-groups"></div>
+      </div>
+    </section>
+
+    <!-- FLASHCARD -->
+    <section id="flashcard" class="section">
+      <h2>Flashcard</h2>
+      <p class="subtitle">Pelajari kosakata. Klik kartu untuk melihat jawaban.</p>
+      <div class="card flashcard-panel">
+        <div class="form-group group-select">
+          <label>Pilih Kelompok</label>
+          <select id="flash-group">
+            <option value="all">Semua Kosakata</option>
+            <option value="unmastered">Belum Hafal</option>
+          </select>
+        </div>
+        <div class="flashcard-container" id="flashcard-area">
+          <div class="empty-state">
+            <p>Pilih kelompok lalu mulai belajar</p>
+          </div>
+        </div>
+        <div class="row" style="justify-content:center; margin-top:16px;" id="flash-controls" hidden>
+          <button class="btn btn-secondary flash-icon-btn" id="flash-prev" type="button" aria-label="Sebelumnya" title="Sebelumnya">
+            <svg aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 12H5m7 7-7-7 7-7"/></svg>
+          </button>
+          <span id="flash-counter" style="align-self:center; color:var(--text-muted);">0 / 0</span>
+          <button class="btn btn-success" id="flash-mark-mastered" type="button" aria-label="Tandai sudah hafal" title="Tandai sudah hafal">
+            <svg aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="m5 12 4 4L19 6"/></svg>
+          </button>
+          <button class="btn btn-secondary flash-icon-btn" id="flash-next" type="button" aria-label="Berikutnya" title="Berikutnya">
+            <svg aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 12h14m-7-7 7 7-7 7"/></svg>
+          </button>
+          <button class="btn btn-primary flash-icon-btn" id="flash-shuffle" type="button" aria-label="Acak kartu" title="Acak kartu">
+            <svg aria-hidden="true" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="m18 14 4 4-4 4M18 2l4 4-4 4M2 18h2.5a5 5 0 0 0 4-2l7-8a5 5 0 0 1 4-2H22M2 6h2.5a5 5 0 0 1 4 2l1.5 1.7m4 4.6 1.5 1.7a5 5 0 0 0 4 2H22"/></svg>
+          </button>
+        </div>
+      </div>
+    </section>
+
+    <!-- LATIHAN -->
+    <section id="latihan" class="section">
+      <h2>Latihan</h2>
+      <p class="subtitle">Tiga jenis tes. Kosakata dianggap hafal hanya jika lulus ketiganya.</p>
+      <div class="card">
+        <div class="row">
+          <div class="form-group" style="flex:2;">
+            <label>Jenis Tes</label>
+            <select id="quiz-type">
+              <option value="kanjiKana">Kanji → Kana</option>
+              <option value="kanaArti">Kana → Arti</option>
+              <option value="artiKanji">Arti → Kanji</option>
+            </select>
+          </div>
+          <div class="form-group" style="flex:2;">
+            <label>Kelompok</label>
+            <select id="quiz-group">
+              <option value="all">Semua yang belum lulus tes ini</option>
+            </select>
+          </div>
+          <div style="align-self:end;">
+            <button class="btn btn-primary" id="btn-start-quiz">Mulai Latihan</button>
+          </div>
+        </div>
+      </div>
+      <div class="card" id="quiz-area" hidden>
+        <div id="quiz-progress" style="margin-bottom:12px; color:var(--text-muted);"></div>
+        <div class="quiz-question" id="quiz-question"></div>
+        <div class="quiz-options" id="quiz-options"></div>
+        <div id="quiz-feedback"></div>
+        <div style="text-align:center; margin-top:20px;">
+          <button class="btn btn-secondary" id="btn-end-quiz">Selesai Latihan</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- BANK HAFALAN -->
+    <section id="bank" class="section">
+      <h2>Bank Hafalan</h2>
+      <p class="subtitle">Kosakata yang sudah lulus ketiga tes (3/3)</p>
+      <div class="card">
+        <div class="search-box">
+          <input type="text" id="bank-search" placeholder="Cari kanji, kana, atau arti...">
+        </div>
+        <div id="bank-list"></div>
+      </div>
+    </section>
+
+    <!-- DATA & BACKUP -->
+    <section id="data" class="section">
+      <h2>Data & Backup</h2>
+      <p class="subtitle">Ekspor dan impor data agar tidak hilang</p>
+      <div class="card">
+        <h3 style="margin-bottom:12px;">Backup Database</h3>
+        <p style="color:var(--text-muted); margin-bottom:16px;">Unduh semua data kosakata dan progres dalam format JSON.</p>
+        <button class="btn btn-success" id="btn-export">Ekspor Backup (JSON)</button>
+      </div>
+      <div class="card">
+        <h3 style="margin-bottom:12px;">Impor Backup</h3>
+        <p style="color:var(--text-muted); margin-bottom:16px;">Pulihkan data dari file JSON sebelumnya. Data lama akan diganti.</p>
+        <input type="file" id="import-backup" accept=".json">
+        <button class="btn btn-primary" id="btn-import-backup" style="margin-top:12px;">Impor Backup</button>
+      </div>
+      <div class="card">
+        <h3 style="margin-bottom:12px; color:var(--danger);">Zona Berbahaya</h3>
+        <p style="color:var(--text-muted); margin-bottom:16px;">Hapus semua data kosakata dan progres. Tindakan ini tidak bisa dibatalkan.</p>
+        <button class="btn btn-danger" id="btn-clear-all">Hapus Semua Data</button>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- Modal Edit -->
+<div class="modal-overlay" id="edit-modal">
+  <div class="modal">
+    <h3>Edit Kosakata</h3>
+    <div class="form-group">
+      <label>Kanji</label>
+      <input type="text" id="edit-kanji">
+    </div>
+    <div class="form-group">
+      <label>Kana</label>
+      <input type="text" id="edit-kana">
+    </div>
+    <div class="form-group">
+      <label>Arti</label>
+      <input type="text" id="edit-arti">
+    </div>
+    <div class="row" style="margin-top:16px;">
+      <button class="btn btn-secondary" id="edit-cancel">Batal</button>
+      <button class="btn btn-primary" id="edit-save">Simpan</button>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+// ========== Supabase connection check ==========
+const SUPABASE_URL = 'https://occrsstpmwyjkaczhpoz.supabase.co';
+const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_05w4SMeejaWBhFwEfazJWg_bMm9qZZe';
+let supabaseClient = null;
+
+if (window.supabase && typeof window.supabase.createClient === 'function') {
+  try {
+    supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
+  } catch (err) {
+    console.error('[Supabase] Client initialization failed:', err);
+  }
+} else {
+  console.error('[Supabase] JavaScript library failed to load from the CDN.');
+}
+
+async function testSupabaseConnection() {
+  if (!supabaseClient) {
+    console.error('[Supabase] Connection test skipped because the client is unavailable.');
+    return;
+  }
+
+  console.info('[Supabase] Testing read access to public.words...');
+  try {
+    const { error } = await supabaseClient.from('words').select('*').limit(1);
+    if (error) {
+      console.error('[Supabase] Connection test failed:', error.message, error);
+      return;
+    }
+    console.info('[Supabase] Connection successful; public.words is readable.');
+  } catch (err) {
+    console.error('[Supabase] Connection test failed:', err);
+  }
+}
+
+// ========== IndexedDB ==========
+const DB_NAME = 'VocabularyMaster';
+const DB_VERSION = 2;
+const STORE_NAME = 'words';
+const SYNC_QUEUE_STORE_NAME = 'syncQueue';
+let db;
+
+function createClientId() {
+  if (window.crypto && typeof window.crypto.randomUUID === 'function') {
+    return window.crypto.randomUUID();
+  }
+  if (!window.crypto || typeof window.crypto.getRandomValues !== 'function') {
+    throw new Error('Secure UUID generation is unavailable');
+  }
+
+  const bytes = new Uint8Array(16);
+  window.crypto.getRandomValues(bytes);
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
+function openDB() {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open(DB_NAME, DB_VERSION);
+    request.onerror = () => reject(request.error);
+    request.onblocked = () => console.warn('IndexedDB upgrade is blocked; close other app tabs and reload.');
+    request.onsuccess = () => {
+      db = request.result;
+      resolve(db);
+    };
+    request.onupgradeneeded = (e) => {
+      const database = e.target.result;
+      const transaction = e.target.transaction;
+      let store;
+      if (!database.objectStoreNames.contains(STORE_NAME)) {
+        store = database.createObjectStore(STORE_NAME, { keyPath: 'id', autoIncrement: true });
+        store.createIndex('group', 'group', { unique: false });
+        store.createIndex('kanji', 'kanji', { unique: false });
+      } else {
+        store = transaction.objectStore(STORE_NAME);
+      }
+      if (!store.indexNames.contains('clientId')) {
+        store.createIndex('clientId', 'clientId', { unique: true });
+      }
+
+      if (!database.objectStoreNames.contains(SYNC_QUEUE_STORE_NAME)) {
+        const queue = database.createObjectStore(SYNC_QUEUE_STORE_NAME, { keyPath: 'id', autoIncrement: true });
+        queue.createIndex('clientId', 'clientId', { unique: false });
+        queue.createIndex('status', 'status', { unique: false });
+      }
+
+      const cursorRequest = store.openCursor();
+      cursorRequest.onerror = () => transaction.abort();
+      cursorRequest.onsuccess = event => {
+        const cursor = event.target.result;
+        if (!cursor) return;
+
+        const word = cursor.value;
+        if (!word.clientId) {
+          try {
+            word.clientId = createClientId();
+            cursor.update(word);
+          } catch (err) {
+            console.error('Failed to assign clientId during IndexedDB upgrade:', err);
+            transaction.abort();
+            return;
+          }
+        }
+        cursor.continue();
+      };
+    };
+  });
+}
+
+function getAllWords() {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE_NAME, 'readonly');
+    const store = tx.objectStore(STORE_NAME);
+    const req = store.getAll();
+    req.onsuccess = () => resolve(req.result || []);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function addWord(word, options = {}) {
+  const syncToSupabase = options.syncToSupabase !== false;
+  if (syncToSupabase) {
+    const existingWords = await getAllWords();
+    const duplicate = existingWords.find(existing => areDuplicateWords(existing, word));
+    if (duplicate) return { status: 'duplicate', id: duplicate.id };
+  }
+
+  const localWord = { ...word };
+  if (syncToSupabase) {
+    delete localWord.clientId;
+    localWord.syncStatus = 'pending';
+  } else if (!localWord.clientId) {
+    localWord.clientId = createClientId();
+  }
+
+  const localId = await new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE_NAME, 'readwrite');
+    const store = tx.objectStore(STORE_NAME);
+    const request = store.add(localWord);
+    let addedId;
+    request.onsuccess = () => {
+      addedId = request.result;
+    };
+    tx.oncomplete = () => resolve(addedId);
+    tx.onerror = () => reject(tx.error || request.error);
+    tx.onabort = () => reject(tx.error || request.error || new Error('Local word insert transaction aborted'));
+  });
+  localWord.id = localId;
+
+  if (!syncToSupabase) return { status: 'local-only', id: localId };
+
+  const remoteResult = await insertWordIntoSupabase(localWord);
+  if (remoteResult.status === 'duplicate') {
+    try {
+      await deleteWord(localId);
+      return { status: 'duplicate' };
+    } catch (err) {
+      console.error('Remote duplicate found, but its new local copy could not be removed:', err);
+      return { status: 'duplicate-cleanup-failed', id: localId, error: err };
+    }
+  }
+  if (remoteResult.status !== 'inserted') {
+    return { status: 'local-only', id: localId, error: remoteResult.error };
+  }
+
+  const syncedWord = {
+    ...localWord,
+    clientId: remoteResult.clientId,
+    syncStatus: 'synced'
+  };
+  try {
+    await updateWord(syncedWord);
+    return { status: 'synced', id: localId };
+  } catch (err) {
+    console.error('Supabase insert succeeded, but the returned client_id could not be saved locally:', err);
+    return { status: 'online-link-failed', id: localId, error: err };
+  }
+}
+
+function updateWord(word) {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE_NAME, 'readwrite');
+    const store = tx.objectStore(STORE_NAME);
+    const request = store.put(word);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error || request.error);
+    tx.onabort = () => reject(tx.error || request.error || new Error('Local word update transaction aborted'));
+  });
+}
+
+function deleteWord(id) {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE_NAME, 'readwrite');
+    const store = tx.objectStore(STORE_NAME);
+    const request = store.delete(id);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error || request.error);
+    tx.onabort = () => reject(tx.error || request.error || new Error('Local word delete transaction aborted'));
+  });
+}
+
+function clearAll() {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE_NAME, 'readwrite');
+    const store = tx.objectStore(STORE_NAME);
+    const req = store.clear();
+    req.onsuccess = () => resolve();
+    req.onerror = () => reject(req.error);
+  });
+}
+
+function toSupabasePayload(word) {
+  if (!word || !word.clientId) throw new Error('Word is missing clientId');
+  if (!word.progress || typeof word.progress !== 'object') throw new Error('Word is missing progress data');
+
+  return {
+    client_id: word.clientId,
+    user_id: null,
+    kanji: word.kanji,
+    kana: word.kana,
+    arti: word.arti,
+    group: word.group,
+    createdAt: word.createdAt,
+    progress: { ...word.progress }
+  };
+}
+
+function toSupabaseInsertPayload(word) {
+  if (!word || !word.progress || typeof word.progress !== 'object') {
+    throw new Error('Word is missing progress data');
+  }
+
+  return {
+    kanji: word.kanji,
+    kana: word.kana,
+    arti: word.arti,
+    group: word.group,
+    createdAt: word.createdAt,
+    progress: { ...word.progress }
+  };
+}
+
+async function hasSupabaseDuplicate(word) {
+  const { data, error } = await supabaseClient
+    .from('words')
+    .select('client_id')
+    .eq('kanji', word.kanji)
+    .eq('kana', word.kana)
+    .eq('arti', word.arti)
+    .limit(1);
+  if (error) throw error;
+  return Array.isArray(data) && data.length > 0;
+}
+
+async function insertWordIntoSupabase(word) {
+  if (!supabaseClient) {
+    return { status: 'failed', error: new Error('Supabase client is unavailable') };
+  }
+
+  try {
+    const { data, error } = await supabaseClient
+      .from('words')
+      .insert(toSupabaseInsertPayload(word))
+      .select('client_id')
+      .single();
+
+    if (error) {
+      if (error.code === '23505') {
+        try {
+          if (await hasSupabaseDuplicate(word)) return { status: 'duplicate' };
+        } catch (lookupError) {
+          console.error('Could not verify whether the unique violation is a word duplicate:', lookupError);
+        }
+      }
+      console.error('[Supabase] Word insert failed:', error);
+      return { status: 'failed', error };
+    }
+
+    if (!data || typeof data.client_id !== 'string' || !data.client_id) {
+      const resultError = new Error('Supabase insert returned no client_id');
+      console.error('[Supabase] Word insert could not be confirmed:', resultError);
+      return { status: 'failed', error: resultError };
+    }
+
+    return { status: 'inserted', clientId: data.client_id };
+  } catch (err) {
+    console.error('[Supabase] Word insert failed:', err);
+    return { status: 'failed', error: err };
+  }
+}
+
+function fromSupabaseRecord(record) {
+  if (!record || typeof record !== 'object' || !record.client_id) {
+    throw new Error('Supabase word is missing client_id');
+  }
+  if (!record.progress || typeof record.progress !== 'object') {
+    throw new Error('Supabase word is missing progress data');
+  }
+
+  return {
+    clientId: record.client_id,
+    kanji: record.kanji,
+    kana: record.kana,
+    arti: record.arti,
+    group: record.group,
+    createdAt: record.createdAt,
+    progress: { ...record.progress }
+  };
+}
+
+function getWordDuplicateKey(word) {
+  if (!word || typeof word.kanji !== 'string' || typeof word.kana !== 'string' || typeof word.arti !== 'string') {
+    throw new Error('Word must have kanji, kana, and arti strings for duplicate comparison');
+  }
+  return JSON.stringify([word.kanji, word.kana, word.arti].map(value => value.trim().toLowerCase()));
+}
+
+function areDuplicateWords(first, second) {
+  return getWordDuplicateKey(first) === getWordDuplicateKey(second);
+}
+
+function enqueueSyncOperation(word, operation) {
+  if (!word || word.id === undefined || !word.clientId) {
+    return Promise.reject(new Error('A local id and clientId are required to enqueue sync'));
+  }
+
+  let payload = null;
+  if (operation !== 'delete') {
+    try {
+      payload = toSupabasePayload(word);
+    } catch (err) {
+      return Promise.reject(err);
+    }
+  }
+
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(SYNC_QUEUE_STORE_NAME, 'readwrite');
+    const store = tx.objectStore(SYNC_QUEUE_STORE_NAME);
+    const request = store.add({
+      clientId: word.clientId,
+      localId: word.id,
+      operation,
+      status: 'pending',
+      payload,
+      queuedAt: Date.now()
+    });
+    let queueId;
+    request.onsuccess = () => {
+      queueId = request.result;
+    };
+    tx.oncomplete = () => resolve(queueId);
+    tx.onerror = () => reject(tx.error || request.error);
+    tx.onabort = () => reject(tx.error || request.error || new Error('Sync queue transaction aborted'));
+  });
+}
+
+function markPendingCreate(word) {
+  return enqueueSyncOperation(word, 'create');
+}
+
+function markPendingUpdate(word) {
+  return enqueueSyncOperation(word, 'update');
+}
+
+function markPendingDelete(word) {
+  return enqueueSyncOperation(word, 'delete');
+}
+
+function getPendingSyncOperations() {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(SYNC_QUEUE_STORE_NAME, 'readonly');
+    const store = tx.objectStore(SYNC_QUEUE_STORE_NAME);
+    const request = store.index('status').getAll('pending');
+    request.onsuccess = () => resolve(request.result || []);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+// ========== Helpers ==========
+function isMastered(w) {
+  return w.progress.kanjiKana && w.progress.kanaArti && w.progress.artiKanji;
+}
+
+function getTodayGroup() {
+  const d = new Date();
+  return d.toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' });
+}
+
+function showToast(msg, duration = 3000) {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), duration);
+}
+
+function shuffle(arr) {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+let allWords = [];
+let currentEditId = null;
+
+async function refreshData() {
+  allWords = await getAllWords();
+  renderDashboard();
+  renderGroupsManage();
+  updateGroupSelects();
+  renderBank();
+}
+
+function updateGroupSelects() {
+  const groups = [...new Set(allWords.map(w => w.group))].sort();
+  const selects = ['flash-group', 'quiz-group'];
+  selects.forEach(id => {
+    const sel = document.getElementById(id);
+    const current = sel.value;
+    // Keep special options
+    const special = id === 'flash-group' 
+      ? '<option value="all">Semua Kosakata</option><option value="unmastered">Belum Hafal</option><option value="mastered">Bank Hafalan</option>'
+      : '<option value="all">Semua yang belum lulus tes ini</option>';
+    sel.innerHTML = special + groups.map(g => `<option value="${g}">${g}</option>`).join('');
+    if ([...sel.options].some(o => o.value === current)) sel.value = current;
+  });
+}
+
+// ========== Dashboard ==========
+function renderDashboard() {
+  const total = allWords.length;
+  const mastered = allWords.filter(isMastered).length;
+  const inProgress = allWords.filter(w => !isMastered(w) && (w.progress.kanjiKana || w.progress.kanaArti || w.progress.artiKanji)).length;
+  const newWords = total - mastered - inProgress;
+  const percent = total ? Math.round((mastered / total) * 100) : 0;
+
+  document.getElementById('stats-grid').innerHTML = `
+    <div class="stat-card"><div class="label">Total Kosakata</div><div class="value primary">${total}</div></div>
+    <div class="stat-card"><div class="label">Sudah Hafal</div><div class="value success">${mastered}</div></div>
+    <div class="stat-card"><div class="label">Dalam Proses</div><div class="value warning">${inProgress}</div></div>
+    <div class="stat-card"><div class="label">Belum Dipelajari</div><div class="value">${newWords}</div></div>
+    <div class="stat-card" style="grid-column: span 2;">
+      <div class="label">Persentase Hafalan</div>
+      <div class="value">${percent}%</div>
+      <div class="progress-bar"><div class="progress-fill" style="width:${percent}%"></div></div>
+    </div>
+  `;
+
+  // Groups table
+  const groups = {};
+  allWords.forEach(w => {
+    if (!groups[w.group]) groups[w.group] = { total: 0, mastered: 0 };
+    groups[w.group].total++;
+    if (isMastered(w)) groups[w.group].mastered++;
+  });
+
+  let html = '<table><thead><tr><th>Kelompok</th><th>Total</th><th>Hafal</th><th>Belum</th><th>Progres</th></tr></thead><tbody>';
+  Object.keys(groups).sort().reverse().forEach(g => {
+    const d = groups[g];
+    const p = d.total ? Math.round((d.mastered / d.total) * 100) : 0;
+    html += `<tr>
+      <td>${g}</td>
+      <td>${d.total}</td>
+      <td>${d.mastered}</td>
+      <td>${d.total - d.mastered}</td>
+      <td>${p}%</td>
+    </tr>`;
+  });
+  html += '</tbody></table>';
+  if (Object.keys(groups).length === 0) html = '<div class="empty-state"><p>Belum ada data. Import kosakata dulu.</p></div>';
+  document.getElementById('groups-table').innerHTML = html;
+}
+
+// ========== Import ==========
+document.getElementById('btn-import').onclick = async () => {
+  const text = document.getElementById('import-text').value.trim();
+  if (!text) return showToast('Tempel data dulu');
+  let group = document.getElementById('group-name').value.trim();
+  if (!group) group = getTodayGroup();
+
+  const lines = text.split(/\r?\n/).map(l => l.trim()).filter(l => l);
+  let added = 0, skipped = 0, incomplete = 0, duplicates = 0;
+  let onlinePending = 0, onlineLinkFailed = 0, duplicateCleanupFailed = 0;
+  const existingKeys = new Set(allWords.map(w => `${w.kanji}|${w.kana}|${w.arti}`.toLowerCase()));
+
+  for (const line of lines) {
+    // Support tab or comma or multiple spaces
+    const parts = line.split(/\t|,|\s{2,}/).map(p => p.trim()).filter(p => p);
+    if (parts.length < 3) { incomplete++; continue; }
+    const [kanji, kana, ...artiParts] = parts;
+    const arti = artiParts.join(' ').trim();
+    if (!kanji || !kana || !arti) { incomplete++; continue; }
+
+    const key = `${kanji}|${kana}|${arti}`.toLowerCase();
+    if (existingKeys.has(key)) { duplicates++; continue; }
+
+    const result = await addWord({
+      kanji, kana, arti, group,
+      createdAt: Date.now(),
+      progress: { kanjiKana: false, kanaArti: false, artiKanji: false }
+    }, { syncToSupabase: true });
+    existingKeys.add(key);
+    if (result.status === 'duplicate') {
+      duplicates++;
+      continue;
+    }
+
+    added++;
+    if (result.status === 'local-only') onlinePending++;
+    if (result.status === 'online-link-failed') onlineLinkFailed++;
+    if (result.status === 'duplicate-cleanup-failed') duplicateCleanupFailed++;
+  }
+
+  await refreshData();
+  const confirmedOnline = added - onlinePending - onlineLinkFailed - duplicateCleanupFailed;
+  const hasOnlineIssues = onlinePending > 0 || onlineLinkFailed > 0 || duplicateCleanupFailed > 0;
+  document.getElementById('import-result').innerHTML = `
+    <div class="feedback ${hasOnlineIssues ? 'wrong' : 'correct'}">
+      Ditambahkan ke lokal: <strong>${added}</strong> kosakata di kelompok "<strong>${group}</strong>".<br>
+      Tersimpan online: ${confirmedOnline} | Duplikat dilewati: ${duplicates} | Data tidak lengkap: ${incomplete}
+      ${onlinePending ? `<br><strong>${onlinePending}</strong> data tersimpan lokal tetapi belum tersimpan online.` : ''}
+      ${onlineLinkFailed ? `<br><strong>${onlineLinkFailed}</strong> data sudah dikirim online, tetapi client_id gagal disimpan lokal.` : ''}
+      ${duplicateCleanupFailed ? `<br><strong>${duplicateCleanupFailed}</strong> duplikat online terdeteksi, tetapi salinan lokalnya gagal dibersihkan.` : ''}
+    </div>`;
+  if (onlinePending) {
+    showToast(`${onlinePending} data tersimpan lokal tetapi belum tersimpan online`, 5000);
+  } else if (onlineLinkFailed) {
+    showToast(`${onlineLinkFailed} data online, tetapi client_id gagal disimpan lokal`, 5000);
+  } else if (duplicateCleanupFailed) {
+    showToast(`${duplicateCleanupFailed} duplikat perlu diperiksa`, 5000);
+  } else {
+    showToast(`Import selesai: ${added} ditambahkan`);
+  }
+  document.getElementById('import-text').value = '';
+  document.getElementById('group-name').value = '';
+};
+
+document.getElementById('btn-clear-import').onclick = () => {
+  document.getElementById('import-text').value = '';
+  document.getElementById('import-result').innerHTML = '';
+};
+
+function renderGroupsManage() {
+  const groups = {};
+  allWords.forEach(w => {
+    if (!groups[w.group]) groups[w.group] = 0;
+    groups[w.group]++;
+  });
+  const keys = Object.keys(groups).sort().reverse();
+  if (keys.length === 0) {
+    document.getElementById('manage-groups').innerHTML = '<p style="color:var(--text-muted);">Belum ada kelompok.</p>';
+    return;
+  }
+  let html = '<table><thead><tr><th>Kelompok</th><th>Jumlah</th><th>Aksi</th></tr></thead><tbody>';
+  keys.forEach(g => {
+    html += `<tr>
+      <td>${g}</td>
+      <td>${groups[g]}</td>
+      <td><button class="btn btn-danger btn-sm" onclick="deleteGroup('${g.replace(/'/g, "\\'")}')">Hapus Kelompok</button></td>
+    </tr>`;
+  });
+  html += '</tbody></table>';
+  document.getElementById('manage-groups').innerHTML = html;
+}
+
+async function deleteGroup(group) {
+  if (!confirm(`Hapus seluruh kosakata di kelompok "${group}"?`)) return;
+  const toDelete = allWords.filter(w => w.group === group);
+  for (const w of toDelete) await deleteWord(w.id);
+  await refreshData();
+  showToast(`Kelompok "${group}" dihapus`);
+}
+
+// ========== Flashcard ==========
+let flashWords = [];
+let flashIndex = 0;
+
+function loadFlashWords() {
+  const sel = document.getElementById('flash-group').value;
+  if (sel === 'all') flashWords = [...allWords];
+  else if (sel === 'unmastered') flashWords = allWords.filter(w => !isMastered(w));
+  else if (sel === 'mastered') flashWords = allWords.filter(isMastered);
+  else flashWords = allWords.filter(w => w.group === sel);
+  flashWords = shuffle(flashWords);
+  flashIndex = 0;
+  renderFlashcard();
+}
+
+document.getElementById('flash-group').onchange = loadFlashWords;
+
+function renderFlashcard() {
+  const area = document.getElementById('flashcard-area');
+  const controls = document.getElementById('flash-controls');
+  if (flashWords.length === 0) {
+    area.innerHTML = '<div class="empty-state"><p>Tidak ada kosakata di pilihan ini.</p></div>';
+    controls.hidden = true;
+    return;
+  }
+  controls.hidden = false;
+  const w = flashWords[flashIndex];
+  area.innerHTML = `
+    <div class="flashcard" id="current-card" role="button" tabindex="0" aria-label="Balik kartu">
+      <div class="flashcard-inner">
+        <div class="flashcard-front">
+          <div class="flashcard-label">KOSAKATA</div>
+          <div class="kanji">${w.kanji}</div>
+          <div class="hint">Klik untuk melihat jawaban</div>
+        </div>
+        <div class="flashcard-back">
+          <div class="flashcard-label">CARA BACA &amp; ARTI</div>
+          <div class="kana">${w.kana}</div>
+          <div class="arti">${w.arti}</div>
+          <div class="hint">Klik untuk kembali</div>
+        </div>
+      </div>
+    </div>`;
+  const card = document.getElementById('current-card');
+  card.onclick = () => card.classList.toggle('flipped');
+  card.onkeydown = event => {
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      card.classList.toggle('flipped');
+    }
+  };
+  document.getElementById('flash-counter').textContent = `${flashIndex + 1} / ${flashWords.length}`;
+  const markButton = document.getElementById('flash-mark-mastered');
+  const mastered = isMastered(w);
+  markButton.disabled = mastered;
+  markButton.setAttribute('aria-label', mastered ? 'Sudah hafal' : 'Tandai sudah hafal');
+  markButton.title = mastered ? 'Sudah hafal' : 'Tandai sudah hafal';
+  markButton.onclick = markFlashWordMastered;
+}
+
+async function markFlashWordMastered() {
+  const word = flashWords[flashIndex];
+  if (!word || isMastered(word)) return;
+
+  const masteredWord = {
+    ...word,
+    progress: {
+      ...word.progress,
+      kanjiKana: true,
+      kanaArti: true,
+      artiKanji: true
+    }
+  };
+
+  try {
+    await updateWord(masteredWord);
+    allWords = allWords.map(w => w.id === masteredWord.id ? masteredWord : w);
+    flashWords = flashWords.filter(w => w.id !== masteredWord.id);
+    if (flashIndex >= flashWords.length) flashIndex = Math.max(0, flashWords.length - 1);
+    await refreshData();
+    renderFlashcard();
+    showToast('Kosakata ditandai sudah hafal dan masuk Bank Hafalan');
+  } catch (err) {
+    console.error(err);
+    showToast('Gagal menyimpan status hafalan');
+  }
+}
+
+document.getElementById('flash-next').onclick = () => {
+  if (flashIndex < flashWords.length - 1) flashIndex++;
+  else flashIndex = 0;
+  renderFlashcard();
+};
+document.getElementById('flash-prev').onclick = () => {
+  if (flashIndex > 0) flashIndex--;
+  else flashIndex = flashWords.length - 1;
+  renderFlashcard();
+};
+document.getElementById('flash-shuffle').onclick = () => {
+  flashWords = shuffle(flashWords);
+  flashIndex = 0;
+  renderFlashcard();
+};
+
+// ========== Quiz ==========
+let quizPool = [];
+let quizIndex = 0;
+let quizType = 'kanjiKana';
+let currentQuizWord = null;
+let answered = false;
+let quizAdvanceTimer = null;
+
+document.getElementById('btn-start-quiz').onclick = () => {
+  clearTimeout(quizAdvanceTimer);
+  quizAdvanceTimer = null;
+  quizType = document.getElementById('quiz-type').value;
+  const group = document.getElementById('quiz-group').value;
+  let pool = allWords.filter(w => !w.progress[quizType]);
+  if (group !== 'all') pool = pool.filter(w => w.group === group);
+  if (pool.length === 0) {
+    showToast('Tidak ada kosakata yang perlu diuji untuk tipe ini');
+    return;
+  }
+  quizPool = shuffle(pool);
+  quizIndex = 0;
+  document.getElementById('quiz-area').hidden = false;
+  document.getElementById('btn-end-quiz').textContent = 'Selesai Latihan';
+  nextQuestion();
+};
+
+function getField(w, type) {
+  if (type === 'kanjiKana') return w.kanji;
+  if (type === 'kanaArti') return w.kana;
+  return w.arti;
+}
+function getAnswerField(w, type) {
+  if (type === 'kanjiKana') return w.kana;
+  if (type === 'kanaArti') return w.arti;
+  return w.kanji;
+}
+
+function nextQuestion() {
+  clearTimeout(quizAdvanceTimer);
+  quizAdvanceTimer = null;
+  answered = false;
+  if (quizIndex >= quizPool.length) {
+    document.getElementById('quiz-progress').textContent = '';
+    document.getElementById('quiz-question').textContent = '';
+    document.getElementById('quiz-options').innerHTML = '';
+    document.getElementById('quiz-feedback').innerHTML = `
+      <div class="empty-state">
+        <h3>Selesai!</h3>
+        <p>Semua soal pada sesi ini telah dijawab.</p>
+      </div>`;
+    document.getElementById('btn-end-quiz').textContent = 'Kembali';
+    return;
+  }
+  currentQuizWord = quizPool[quizIndex];
+  const question = getField(currentQuizWord, quizType);
+  const correct = getAnswerField(currentQuizWord, quizType);
+
+  // Generate options
+  const others = allWords.filter(w => w.id !== currentQuizWord.id).map(w => getAnswerField(w, quizType));
+  const uniqueOthers = [...new Set(others)].filter(x => x !== correct);
+  const distractors = shuffle(uniqueOthers).slice(0, 3);
+  let options = shuffle([correct, ...distractors]);
+
+  document.getElementById('quiz-question').textContent = question;
+  document.getElementById('quiz-progress').textContent = `Soal ${quizIndex + 1} dari ${quizPool.length}`;
+  document.getElementById('quiz-feedback').innerHTML = '';
+
+  const optsDiv = document.getElementById('quiz-options');
+  optsDiv.innerHTML = options.map(opt => `
+    <div class="quiz-option" data-value="${opt.replace(/"/g, '"')}">${opt}</div>
+  `).join('');
+
+  optsDiv.querySelectorAll('.quiz-option').forEach(el => {
+    el.onclick = () => answerQuestion(el, correct);
+  });
+}
+
+async function saveQuizProgress(word) {
+  try {
+    await updateWord(word);
+  } catch (err) {
+    console.error('Failed to save quiz progress locally:', err);
+    showToast('Gagal menyimpan progres kuis secara lokal');
+    return;
+  }
+
+  const index = allWords.findIndex(w => w.id === word.id);
+  if (index !== -1) allWords[index] = word;
+
+  if (!word.clientId || word.syncStatus !== 'synced') return;
+  if (!supabaseClient) {
+    console.error('[Supabase] Quiz progress was not sent because the client is unavailable.');
+    showToast('Progres tersimpan lokal, tetapi Supabase tidak tersedia');
+    return;
+  }
+
+  try {
+    const { data, error } = await supabaseClient
+      .from('words')
+      .update({ progress: { ...word.progress } })
+      .eq('client_id', word.clientId)
+      .select('client_id')
+      .maybeSingle();
+
+    if (error) throw error;
+    if (!data || data.client_id !== word.clientId) {
+      console.error('[Supabase] No matching word was confirmed for the quiz progress update.');
+      showToast('Progres tersimpan lokal, tetapi data online tidak ditemukan');
+    }
+  } catch (err) {
+    console.error('[Supabase] Quiz progress update failed:', err);
+    showToast('Progres tersimpan lokal, tetapi gagal diperbarui di Supabase');
+  }
+}
+
+function answerQuestion(el, correct) {
+  if (answered) return;
+  answered = true;
+  const chosen = el.dataset.value;
+  const isCorrect = chosen === correct;
+
+  document.querySelectorAll('.quiz-option').forEach(opt => {
+    opt.style.pointerEvents = 'none';
+    if (opt.dataset.value === correct) opt.classList.add('correct');
+    else if (opt === el && !isCorrect) opt.classList.add('wrong');
+  });
+
+  const fb = document.getElementById('quiz-feedback');
+  if (isCorrect) {
+    fb.innerHTML = `<div class="feedback correct">Benar! ✓</div>`;
+    const updatedWord = {
+      ...currentQuizWord,
+      progress: { ...currentQuizWord.progress, [quizType]: true }
+    };
+    currentQuizWord = updatedWord;
+    saveQuizProgress(updatedWord);
+  } else {
+    fb.innerHTML = `<div class="feedback wrong">Salah. Jawaban benar: <strong>${correct}</strong></div>`;
+  }
+
+  quizIndex++;
+  quizAdvanceTimer = setTimeout(nextQuestion, 700);
+}
+
+document.getElementById('btn-end-quiz').onclick = () => {
+  clearTimeout(quizAdvanceTimer);
+  quizAdvanceTimer = null;
+  document.getElementById('quiz-area').hidden = true;
+  refreshData();
+};
+
+// ========== Bank Hafalan ==========
+function renderBank(filter = '') {
+  let mastered = allWords.filter(isMastered);
+  if (filter) {
+    const f = filter.toLowerCase();
+    mastered = mastered.filter(w => 
+      w.kanji.toLowerCase().includes(f) || 
+      w.kana.toLowerCase().includes(f) || 
+      w.arti.toLowerCase().includes(f)
+    );
+  }
+  const list = document.getElementById('bank-list');
+  if (mastered.length === 0) {
+    list.innerHTML = '<div class="empty-state"><p>Belum ada kosakata yang masuk Bank Hafalan.</p></div>';
+    return;
+  }
+  let html = `<p style="margin-bottom:12px; color:var(--text-muted);">Total: <strong>${mastered.length}</strong> kosakata</p>
+    <table><thead><tr><th>Kanji</th><th>Kana</th><th>Arti</th><th>Kelompok</th><th>Aksi</th></tr></thead><tbody>`;
+  mastered.forEach(w => {
+    html += `<tr>
+      <td class="kanji">${w.kanji}</td>
+      <td class="kana">${w.kana}</td>
+      <td>${w.arti}</td>
+      <td>${w.group}</td>
+      <td>
+        <button class="btn btn-secondary btn-sm" onclick="openEdit(${w.id})">Edit</button>
+        <button class="btn btn-danger btn-sm" onclick="deleteSingle(${w.id})">Hapus</button>
+      </td>
+    </tr>`;
+  });
+  html += '</tbody></table>';
+  list.innerHTML = html;
+}
+
+document.getElementById('bank-search').oninput = (e) => renderBank(e.target.value);
+
+// ========== Edit / Delete ==========
+function openEdit(id) {
+  const w = allWords.find(x => x.id === id);
+  if (!w) return;
+  currentEditId = id;
+  document.getElementById('edit-kanji').value = w.kanji;
+  document.getElementById('edit-kana').value = w.kana;
+  document.getElementById('edit-arti').value = w.arti;
+  document.getElementById('edit-modal').classList.add('show');
+}
+document.getElementById('edit-cancel').onclick = () => {
+  document.getElementById('edit-modal').classList.remove('show');
+};
+document.getElementById('edit-save').onclick = async () => {
+  const w = allWords.find(x => x.id === currentEditId);
+  if (!w) return;
+  w.kanji = document.getElementById('edit-kanji').value.trim();
+  w.kana = document.getElementById('edit-kana').value.trim();
+  w.arti = document.getElementById('edit-arti').value.trim();
+  if (!w.kanji || !w.kana || !w.arti) return showToast('Semua field harus diisi');
+  await updateWord(w);
+  document.getElementById('edit-modal').classList.remove('show');
+  await refreshData();
+  showToast('Kosakata diperbarui');
+};
+
+async function deleteSingle(id) {
+  if (!confirm('Hapus kosakata ini?')) return;
+  await deleteWord(id);
+  await refreshData();
+  showToast('Kosakata dihapus');
+}
+
+// ========== Backup ==========
+document.getElementById('btn-export').onclick = async () => {
+  const data = await getAllWords();
+  const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `vocabulary-master-backup-${new Date().toISOString().slice(0,10)}.json`;
+  a.click();
+  showToast('Backup berhasil diunduh');
+};
+
+document.getElementById('btn-import-backup').onclick = async () => {
+  const file = document.getElementById('import-backup').files[0];
+  if (!file) return showToast('Pilih file JSON dulu');
+  if (!confirm('Impor akan mengganti semua data saat ini. Lanjutkan?')) return;
+  const text = await file.text();
+  try {
+    const data = JSON.parse(text);
+    if (!Array.isArray(data)) throw new Error('Format tidak valid');
+    await clearAll();
+    for (const w of data) {
+      // Remove id so autoincrement works, or keep if we want
+      const { id, ...rest } = w;
+      await addWord(rest, { syncToSupabase: false });
+    }
+    await refreshData();
+    showToast('Backup berhasil diimpor');
+    document.getElementById('import-backup').value = '';
+  } catch (e) {
+    showToast('Gagal impor: file tidak valid');
+  }
+};
+
+document.getElementById('btn-clear-all').onclick = async () => {
+  if (!confirm('Yakin hapus SEMUA data? Ini tidak bisa dibatalkan!')) return;
+  if (!confirm('Konfirmasi sekali lagi: semua kosakata dan progres akan hilang.')) return;
+  await clearAll();
+  await refreshData();
+  showToast('Semua data dihapus');
+};
+
+// ========== Navigation ==========
+document.querySelectorAll('.nav-item').forEach(item => {
+  item.onclick = () => {
+    document.querySelectorAll('.nav-item').forEach(i => i.classList.remove('active'));
+    item.classList.add('active');
+    document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+    document.getElementById(item.dataset.section).classList.add('active');
+    if (item.dataset.section === 'flashcard') loadFlashWords();
+    if (item.dataset.section === 'bank') renderBank();
+  };
+});
+
+// ========== Init ==========
+testSupabaseConnection();
+openDB().then(refreshData).catch(err => {
+  console.error(err);
+  showToast('Gagal membuka database');
+});
+</script>
+</body>
+</html>

@@ -477,6 +477,16 @@
     <section id="dashboard" class="section active">
       <h2>Dashboard</h2>
       <p class="subtitle">Ringkasan perkembangan hafalan kamu</p>
+      <div class="card">
+        <div class="row">
+          <div>
+            <h3>Sinkronisasi</h3>
+            <p id="sync-status" style="color:var(--text-muted); margin-top:4px;">Menunggu database lokal...</p>
+          </div>
+          <button class="btn btn-primary" id="btn-sync" type="button">Sinkronkan Sekarang</button>
+        </div>
+        <div id="sync-conflicts" style="margin-top:16px;"></div>
+      </div>
       <div class="stats-grid" id="stats-grid"></div>
       <div class="card">
         <h3 style="margin-bottom:16px;">Progres per Kelompok</h3>
@@ -765,19 +775,15 @@ function getAllWords() {
 
 async function addWord(word, options = {}) {
   const syncToSupabase = options.syncToSupabase !== false;
-  if (syncToSupabase) {
-    const existingWords = await getAllWords();
-    const duplicate = existingWords.find(existing => areDuplicateWords(existing, word));
-    if (duplicate) return { status: 'duplicate', id: duplicate.id };
-  }
+  const existingWords = await getAllWords();
+  const duplicate = existingWords.find(existing => areDuplicateWords(existing, word));
+  if (duplicate) return { status: 'duplicate', id: duplicate.id };
 
-  const localWord = { ...word };
-  if (syncToSupabase) {
-    delete localWord.clientId;
-    localWord.syncStatus = 'pending';
-  } else if (!localWord.clientId) {
-    localWord.clientId = createClientId();
-  }
+  const localWord = {
+    ...word,
+    clientId: word.clientId || createClientId(),
+    syncStatus: word.syncStatus || 'pending'
+  };
 
   const localId = await new Promise((resolve, reject) => {
     const tx = db.transaction(STORE_NAME, 'readwrite');
@@ -795,31 +801,14 @@ async function addWord(word, options = {}) {
 
   if (!syncToSupabase) return { status: 'local-only', id: localId };
 
-  const remoteResult = await insertWordIntoSupabase(localWord);
-  if (remoteResult.status === 'duplicate') {
-    try {
-      await deleteWord(localId);
-      return { status: 'duplicate' };
-    } catch (err) {
-      console.error('Remote duplicate found, but its new local copy could not be removed:', err);
-      return { status: 'duplicate-cleanup-failed', id: localId, error: err };
-    }
-  }
-  if (remoteResult.status !== 'inserted') {
-    return { status: 'local-only', id: localId, error: remoteResult.error };
-  }
-
-  const syncedWord = {
-    ...localWord,
-    clientId: remoteResult.clientId,
-    syncStatus: 'synced'
-  };
   try {
-    await updateWord(syncedWord);
-    return { status: 'synced', id: localId };
+    const result = await syncWithSupabase();
+    const savedWord = (await getAllWords()).find(item => item.id === localId);
+    if (savedWord && savedWord.syncStatus === 'synced') return { status: 'synced', id: localId };
+    return { status: 'local-only', id: localId, error: result.error };
   } catch (err) {
-    console.error('Supabase insert succeeded, but the returned client_id could not be saved locally:', err);
-    return { status: 'online-link-failed', id: localId, error: err };
+    console.error('[Sync] Word remains local and will be retried:', err);
+    return { status: 'local-only', id: localId, error: err };
   }
 }
 
@@ -834,7 +823,23 @@ function updateWord(word) {
   });
 }
 
-function deleteWord(id) {
+async function saveLocalChange(word) {
+  const updated = {
+    ...word,
+    clientId: word.clientId || createClientId(),
+    syncStatus: word.syncStatus === 'conflict' ? 'conflict' : 'pending'
+  };
+  await updateWord(updated);
+  return updated;
+}
+
+async function deleteWord(id, options = {}) {
+  const syncToSupabase = options.syncToSupabase !== false;
+  const word = (await getAllWords()).find(item => item.id === id);
+  if (syncToSupabase && word && word.clientId) {
+    await enqueueSyncOperation(word, 'delete');
+  }
+
   return new Promise((resolve, reject) => {
     const tx = db.transaction(STORE_NAME, 'readwrite');
     const store = tx.objectStore(STORE_NAME);
@@ -845,13 +850,22 @@ function deleteWord(id) {
   });
 }
 
-function clearAll() {
+async function clearAll(options = {}) {
+  const syncToSupabase = options.syncToSupabase !== false;
+  if (syncToSupabase) {
+    const words = await getAllWords();
+    for (const word of words) {
+      if (word.clientId) await enqueueSyncOperation(word, 'delete');
+    }
+  }
+
   return new Promise((resolve, reject) => {
     const tx = db.transaction(STORE_NAME, 'readwrite');
     const store = tx.objectStore(STORE_NAME);
-    const req = store.clear();
-    req.onsuccess = () => resolve();
-    req.onerror = () => reject(req.error);
+    const request = store.clear();
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error || request.error);
+    tx.onabort = () => reject(tx.error || request.error || new Error('Local clear transaction aborted'));
   });
 }
 
@@ -861,7 +875,6 @@ function toSupabasePayload(word) {
 
   return {
     client_id: word.clientId,
-    user_id: null,
     kanji: word.kanji,
     kana: word.kana,
     arti: word.arti,
@@ -872,11 +885,13 @@ function toSupabasePayload(word) {
 }
 
 function toSupabaseInsertPayload(word) {
-  if (!word || !word.progress || typeof word.progress !== 'object') {
+  if (!word || !word.clientId) throw new Error('Word is missing clientId');
+  if (!word.progress || typeof word.progress !== 'object') {
     throw new Error('Word is missing progress data');
   }
 
   return {
+    client_id: word.clientId,
     kanji: word.kanji,
     kana: word.kana,
     arti: word.arti,
@@ -886,57 +901,8 @@ function toSupabaseInsertPayload(word) {
   };
 }
 
-async function hasSupabaseDuplicate(word) {
-  const { data, error } = await supabaseClient
-    .from('words')
-    .select('client_id')
-    .eq('kanji', word.kanji)
-    .eq('kana', word.kana)
-    .eq('arti', word.arti)
-    .limit(1);
-  if (error) throw error;
-  return Array.isArray(data) && data.length > 0;
-}
-
-async function insertWordIntoSupabase(word) {
-  if (!supabaseClient) {
-    return { status: 'failed', error: new Error('Supabase client is unavailable') };
-  }
-
-  try {
-    const { data, error } = await supabaseClient
-      .from('words')
-      .insert(toSupabaseInsertPayload(word))
-      .select('client_id')
-      .single();
-
-    if (error) {
-      if (error.code === '23505') {
-        try {
-          if (await hasSupabaseDuplicate(word)) return { status: 'duplicate' };
-        } catch (lookupError) {
-          console.error('Could not verify whether the unique violation is a word duplicate:', lookupError);
-        }
-      }
-      console.error('[Supabase] Word insert failed:', error);
-      return { status: 'failed', error };
-    }
-
-    if (!data || typeof data.client_id !== 'string' || !data.client_id) {
-      const resultError = new Error('Supabase insert returned no client_id');
-      console.error('[Supabase] Word insert could not be confirmed:', resultError);
-      return { status: 'failed', error: resultError };
-    }
-
-    return { status: 'inserted', clientId: data.client_id };
-  } catch (err) {
-    console.error('[Supabase] Word insert failed:', err);
-    return { status: 'failed', error: err };
-  }
-}
-
 function fromSupabaseRecord(record) {
-  if (!record || typeof record !== 'object' || !record.client_id) {
+  if (!record || typeof record !== 'object' || typeof record.client_id !== 'string' || !record.client_id) {
     throw new Error('Supabase word is missing client_id');
   }
   if (!record.progress || typeof record.progress !== 'object') {
@@ -1000,18 +966,6 @@ function enqueueSyncOperation(word, operation) {
   });
 }
 
-function markPendingCreate(word) {
-  return enqueueSyncOperation(word, 'create');
-}
-
-function markPendingUpdate(word) {
-  return enqueueSyncOperation(word, 'update');
-}
-
-function markPendingDelete(word) {
-  return enqueueSyncOperation(word, 'delete');
-}
-
 function getPendingSyncOperations() {
   return new Promise((resolve, reject) => {
     const tx = db.transaction(SYNC_QUEUE_STORE_NAME, 'readonly');
@@ -1020,6 +974,347 @@ function getPendingSyncOperations() {
     request.onsuccess = () => resolve(request.result || []);
     request.onerror = () => reject(request.error);
   });
+}
+
+function deleteSyncOperation(id) {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(SYNC_QUEUE_STORE_NAME, 'readwrite');
+    const store = tx.objectStore(SYNC_QUEUE_STORE_NAME);
+    const request = store.delete(id);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error || request.error);
+    tx.onabort = () => reject(tx.error || request.error || new Error('Sync queue delete transaction aborted'));
+  });
+}
+
+function getSyncCore(word) {
+  return {
+    kanji: word.kanji,
+    kana: word.kana,
+    arti: word.arti,
+    group: word.group,
+    createdAt: word.createdAt
+  };
+}
+
+function sameSyncCore(first, second) {
+  return JSON.stringify(getSyncCore(first)) === JSON.stringify(getSyncCore(second));
+}
+
+function mergeProgress(first, second) {
+  const keys = ['kanjiKana', 'kanaArti', 'artiKanji'];
+  return Object.fromEntries(keys.map(key => [key, Boolean(first && first[key]) || Boolean(second && second[key])]));
+}
+
+function setSyncStatus(message) {
+  const status = document.getElementById('sync-status');
+  if (status) status.textContent = message;
+}
+
+function renderSyncConflicts() {
+  const container = document.getElementById('sync-conflicts');
+  if (!container) return;
+  const conflicts = allWords.filter(word => word.syncStatus === 'conflict' && word.syncConflict);
+  container.replaceChildren();
+  if (!conflicts.length) return;
+
+  const heading = document.createElement('p');
+  heading.textContent = `${conflicts.length} konflik isi kata. Pilih versi yang ingin dipertahankan:`;
+  heading.style.color = 'var(--warning)';
+  heading.style.marginBottom = '10px';
+  container.appendChild(heading);
+
+  conflicts.forEach(word => {
+    const row = document.createElement('div');
+    row.className = 'card';
+    row.style.marginBottom = '10px';
+    const description = document.createElement('p');
+    description.textContent = `${word.kanji} (${word.kana}) - lokal: ${word.arti} / cloud: ${word.syncConflict.arti}`;
+    row.appendChild(description);
+
+    const actions = document.createElement('div');
+    actions.className = 'row';
+    actions.style.marginTop = '10px';
+    [
+      ['local', 'Gunakan versi perangkat ini', 'btn-secondary'],
+      ['cloud', 'Gunakan versi Supabase', 'btn-primary']
+    ].forEach(([choice, label, style]) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = `btn ${style} btn-sm`;
+      button.textContent = label;
+      button.onclick = () => resolveSyncConflict(word.id, choice);
+      actions.appendChild(button);
+    });
+    row.appendChild(actions);
+    container.appendChild(row);
+  });
+}
+
+async function updateCloudWord(word) {
+  if (!supabaseClient) throw new Error('Supabase client is unavailable');
+  const payload = toSupabasePayload(word);
+  delete payload.client_id;
+  const { data, error } = await supabaseClient
+    .from('words')
+    .update(payload)
+    .eq('client_id', word.clientId)
+    .select('*')
+    .maybeSingle();
+  if (error) throw error;
+  if (!data || data.client_id !== word.clientId) {
+    throw new Error(`Supabase did not confirm an update for client_id ${word.clientId}`);
+  }
+  return fromSupabaseRecord(data);
+}
+
+async function resolveSyncConflict(localId, choice) {
+  const word = allWords.find(item => item.id === localId);
+  if (!word || !word.syncConflict) return;
+  const cloudWord = word.syncConflict;
+  try {
+    if (choice === 'cloud') {
+      const resolved = {
+        ...word,
+        clientId: cloudWord.clientId,
+        ...getSyncCore(cloudWord),
+        progress: mergeProgress(word.progress, cloudWord.progress),
+        syncBase: getSyncCore(cloudWord),
+        syncStatus: 'synced'
+      };
+      delete resolved.syncConflict;
+      await updateWord(resolved);
+      if (JSON.stringify(resolved.progress) !== JSON.stringify(cloudWord.progress)) {
+        const confirmed = await updateCloudWord(resolved);
+        resolved.syncBase = getSyncCore(confirmed);
+        await updateWord(resolved);
+      }
+    } else {
+      const resolved = {
+        ...word,
+        clientId: cloudWord.clientId,
+        progress: mergeProgress(word.progress, cloudWord.progress),
+        syncStatus: 'pending'
+      };
+      const confirmed = await updateCloudWord(resolved);
+      resolved.syncBase = getSyncCore(confirmed);
+      resolved.syncStatus = 'synced';
+      delete resolved.syncConflict;
+      await updateWord(resolved);
+    }
+    await refreshData();
+    setSyncStatus('Konflik berhasil diselesaikan.');
+    showToast('Konflik berhasil diselesaikan');
+  } catch (err) {
+    console.error('[Sync] Conflict resolution failed:', err);
+    showToast('Konflik belum terselesaikan; data lokal tetap dipertahankan');
+  }
+}
+
+async function fetchAllCloudWords() {
+  if (!supabaseClient) throw new Error('Supabase client is unavailable');
+  const rows = [];
+  const pageSize = 1000;
+  for (let offset = 0; ; offset += pageSize) {
+    const { data, error } = await supabaseClient
+      .from('words')
+      .select('*')
+      .order('client_id', { ascending: true })
+      .range(offset, offset + pageSize - 1);
+    if (error) throw error;
+    const page = data || [];
+    rows.push(...page.map(fromSupabaseRecord));
+    if (page.length < pageSize) break;
+  }
+  return rows;
+}
+
+async function insertCloudWord(word) {
+  if (!supabaseClient) throw new Error('Supabase client is unavailable');
+  const { data, error } = await supabaseClient
+    .from('words')
+    .insert(toSupabaseInsertPayload(word))
+    .select('*')
+    .single();
+  if (error) throw error;
+  const inserted = fromSupabaseRecord(data);
+  if (inserted.clientId !== word.clientId) {
+    throw new Error('Supabase returned a different client_id for the inserted word');
+  }
+  return inserted;
+}
+
+async function flushPendingDeletes() {
+  const operations = await getPendingSyncOperations();
+  for (const operation of operations) {
+    if (operation.operation !== 'delete') continue;
+    const { data: existing, error: readError } = await supabaseClient
+      .from('words')
+      .select('client_id')
+      .eq('client_id', operation.clientId)
+      .maybeSingle();
+    if (readError) throw readError;
+    if (existing) {
+      const { data, error } = await supabaseClient
+        .from('words')
+        .delete()
+        .eq('client_id', operation.clientId)
+        .select('client_id')
+        .maybeSingle();
+      if (error) throw error;
+      if (!data || data.client_id !== operation.clientId) {
+        throw new Error(`Supabase did not confirm deletion for client_id ${operation.clientId}`);
+      }
+    }
+    await deleteSyncOperation(operation.id);
+  }
+}
+
+async function syncWithSupabase() {
+  if (syncInProgress) {
+    syncRequestedAgain = true;
+    return { status: 'already-running' };
+  }
+  if (!supabaseClient) {
+    setSyncStatus('Supabase tidak tersedia. Data lokal tetap aman.');
+    return { status: 'unavailable', error: new Error('Supabase client is unavailable') };
+  }
+  if (navigator.onLine === false) {
+    setSyncStatus('Offline. Perubahan lokal akan dicoba saat koneksi kembali.');
+    return { status: 'offline' };
+  }
+
+  syncInProgress = true;
+  setSyncStatus('Sedang menyinkronkan...');
+  try {
+    await flushPendingDeletes();
+    const cloudWords = await fetchAllCloudWords();
+    const localWords = await getAllWords();
+    const cloudById = new Map(cloudWords.map(word => [word.clientId, word]));
+    const handledIds = new Set();
+    let synced = 0;
+    let conflicts = 0;
+
+    for (const cloudWord of cloudWords) {
+      const local = localWords.find(word => word.clientId === cloudWord.clientId);
+      if (!local) {
+        const duplicate = localWords.find(word => areDuplicateWords(word, cloudWord));
+        if (duplicate) {
+          duplicate.syncStatus = 'conflict';
+          duplicate.syncConflict = cloudWord;
+          duplicate.progress = mergeProgress(duplicate.progress, cloudWord.progress);
+          await updateWord(duplicate);
+          handledIds.add(duplicate.id);
+          conflicts++;
+          continue;
+        }
+        const downloaded = await addWord({
+          ...cloudWord,
+          syncBase: getSyncCore(cloudWord),
+          syncStatus: 'synced'
+        }, { syncToSupabase: false });
+        if (downloaded.status === 'duplicate') {
+          const existing = (await getAllWords()).find(word => areDuplicateWords(word, cloudWord));
+          if (existing) {
+            existing.syncStatus = 'conflict';
+            existing.syncConflict = cloudWord;
+            existing.progress = mergeProgress(existing.progress, cloudWord.progress);
+            await updateWord(existing);
+            handledIds.add(existing.id);
+            conflicts++;
+          }
+          continue;
+        }
+        localWords.push({ ...cloudWord, id: downloaded.id, syncBase: getSyncCore(cloudWord), syncStatus: 'synced' });
+        synced++;
+        continue;
+      }
+
+      handledIds.add(local.id);
+      const base = local.syncBase;
+      const localChanged = base ? !sameSyncCore(local, base) : !sameSyncCore(local, cloudWord);
+      const cloudChanged = base ? !sameSyncCore(cloudWord, base) : false;
+      const divergent = localChanged && cloudChanged && !sameSyncCore(local, cloudWord);
+      const unknownBaselineConflict = !base && !sameSyncCore(local, cloudWord);
+      const progress = mergeProgress(local.progress, cloudWord.progress);
+
+      if (divergent || unknownBaselineConflict) {
+        local.progress = progress;
+        local.syncStatus = 'conflict';
+        local.syncConflict = cloudWord;
+        await updateWord(local);
+        if (JSON.stringify(progress) !== JSON.stringify(cloudWord.progress)) {
+          await updateCloudWord({ ...cloudWord, progress });
+        }
+        conflicts++;
+        continue;
+      }
+
+      const merged = {
+        ...local,
+        ...(!localChanged ? getSyncCore(cloudWord) : getSyncCore(local)),
+        progress,
+        syncBase: getSyncCore(cloudWord),
+        syncStatus: 'synced'
+      };
+      delete merged.syncConflict;
+      if (!sameSyncCore(merged, cloudWord) || JSON.stringify(progress) !== JSON.stringify(cloudWord.progress)) {
+        const confirmed = await updateCloudWord(merged);
+        merged.syncBase = getSyncCore(confirmed);
+      }
+      await updateWord(merged);
+      synced++;
+    }
+
+    for (const local of localWords) {
+      if (handledIds.has(local.id) || cloudById.has(local.clientId)) continue;
+      if (local.syncStatus === 'conflict') continue;
+      const duplicate = cloudWords.find(word => areDuplicateWords(word, local));
+      if (duplicate) {
+        local.syncConflict = duplicate;
+        local.syncStatus = 'conflict';
+        local.progress = mergeProgress(local.progress, duplicate.progress);
+        await updateWord(local);
+        conflicts++;
+        continue;
+      }
+
+      if (local.syncStatus === 'synced') {
+        await deleteWord(local.id, { syncToSupabase: false });
+        continue;
+      }
+
+      const inserted = await insertCloudWord(local);
+      const syncedWord = {
+        ...local,
+        ...getSyncCore(inserted),
+        progress: mergeProgress(local.progress, inserted.progress),
+        syncBase: getSyncCore(inserted),
+        syncStatus: 'synced'
+      };
+      await updateWord(syncedWord);
+      synced++;
+    }
+
+    await refreshData();
+    setSyncStatus(`Sinkronisasi selesai. ${synced} data diperbarui${conflicts ? `; ${conflicts} konflik perlu dipilih` : ''}.`);
+    return { status: 'synced', synced, conflicts };
+  } catch (err) {
+    console.error('[Sync] Synchronization failed:', err);
+    try {
+      await refreshData();
+    } catch (refreshError) {
+      console.error('[Sync] Could not refresh local data after the failed sync:', refreshError);
+    }
+    setSyncStatus('Sinkronisasi gagal. Data lokal dipertahankan; coba lagi saat koneksi tersedia.');
+    return { status: 'failed', error: err };
+  } finally {
+    syncInProgress = false;
+    if (syncRequestedAgain && navigator.onLine !== false) {
+      syncRequestedAgain = false;
+      setTimeout(() => syncWithSupabase(), 0);
+    }
+  }
 }
 
 // ========== Helpers ==========
@@ -1050,6 +1345,8 @@ function shuffle(arr) {
 
 let allWords = [];
 let currentEditId = null;
+let syncInProgress = false;
+let syncRequestedAgain = false;
 
 async function refreshData() {
   allWords = await getAllWords();
@@ -1057,6 +1354,7 @@ async function refreshData() {
   renderGroupsManage();
   updateGroupSelects();
   renderBank();
+  renderSyncConflicts();
 }
 
 function updateGroupSelects() {
@@ -1128,7 +1426,8 @@ document.getElementById('btn-import').onclick = async () => {
 
   const lines = text.split(/\r?\n/).map(l => l.trim()).filter(l => l);
   let added = 0, skipped = 0, incomplete = 0, duplicates = 0;
-  let onlinePending = 0, onlineLinkFailed = 0, duplicateCleanupFailed = 0;
+  let onlinePending = 0, syncConflicts = 0;
+  const importedIds = [];
   const existingKeys = new Set(allWords.map(w => `${w.kanji}|${w.kana}|${w.arti}`.toLowerCase()));
 
   for (const line of lines) {
@@ -1146,7 +1445,7 @@ document.getElementById('btn-import').onclick = async () => {
       kanji, kana, arti, group,
       createdAt: Date.now(),
       progress: { kanjiKana: false, kanaArti: false, artiKanji: false }
-    }, { syncToSupabase: true });
+    }, { syncToSupabase: false });
     existingKeys.add(key);
     if (result.status === 'duplicate') {
       duplicates++;
@@ -1154,28 +1453,27 @@ document.getElementById('btn-import').onclick = async () => {
     }
 
     added++;
-    if (result.status === 'local-only') onlinePending++;
-    if (result.status === 'online-link-failed') onlineLinkFailed++;
-    if (result.status === 'duplicate-cleanup-failed') duplicateCleanupFailed++;
+    importedIds.push(result.id);
   }
 
+  if (added) await syncWithSupabase();
   await refreshData();
-  const confirmedOnline = added - onlinePending - onlineLinkFailed - duplicateCleanupFailed;
-  const hasOnlineIssues = onlinePending > 0 || onlineLinkFailed > 0 || duplicateCleanupFailed > 0;
+  const importedWords = allWords.filter(word => importedIds.includes(word.id));
+  onlinePending = importedWords.filter(word => word.syncStatus === 'pending').length;
+  syncConflicts = importedWords.filter(word => word.syncStatus === 'conflict').length;
+  const confirmedOnline = importedWords.length - onlinePending - syncConflicts;
+  const hasOnlineIssues = onlinePending > 0 || syncConflicts > 0;
   document.getElementById('import-result').innerHTML = `
     <div class="feedback ${hasOnlineIssues ? 'wrong' : 'correct'}">
       Ditambahkan ke lokal: <strong>${added}</strong> kosakata di kelompok "<strong>${group}</strong>".<br>
       Tersimpan online: ${confirmedOnline} | Duplikat dilewati: ${duplicates} | Data tidak lengkap: ${incomplete}
       ${onlinePending ? `<br><strong>${onlinePending}</strong> data tersimpan lokal tetapi belum tersimpan online.` : ''}
-      ${onlineLinkFailed ? `<br><strong>${onlineLinkFailed}</strong> data sudah dikirim online, tetapi client_id gagal disimpan lokal.` : ''}
-      ${duplicateCleanupFailed ? `<br><strong>${duplicateCleanupFailed}</strong> duplikat online terdeteksi, tetapi salinan lokalnya gagal dibersihkan.` : ''}
+      ${syncConflicts ? `<br><strong>${syncConflicts}</strong> data memiliki konflik dan perlu dipilih di bagian Sinkronisasi.` : ''}
     </div>`;
   if (onlinePending) {
     showToast(`${onlinePending} data tersimpan lokal tetapi belum tersimpan online`, 5000);
-  } else if (onlineLinkFailed) {
-    showToast(`${onlineLinkFailed} data online, tetapi client_id gagal disimpan lokal`, 5000);
-  } else if (duplicateCleanupFailed) {
-    showToast(`${duplicateCleanupFailed} duplikat perlu diperiksa`, 5000);
+  } else if (syncConflicts) {
+    showToast(`${syncConflicts} konflik perlu diselesaikan`, 5000);
   } else {
     showToast(`Import selesai: ${added} ditambahkan`);
   }
@@ -1216,7 +1514,10 @@ async function deleteGroup(group) {
   const toDelete = allWords.filter(w => w.group === group);
   for (const w of toDelete) await deleteWord(w.id);
   await refreshData();
-  showToast(`Kelompok "${group}" dihapus`);
+  const result = await syncWithSupabase();
+  showToast(result.status === 'synced'
+    ? `Kelompok "${group}" dihapus dan disinkronkan`
+    : `Kelompok "${group}" dihapus lokal dan menunggu sinkronisasi`);
 }
 
 // ========== Flashcard ==========
@@ -1294,13 +1595,16 @@ async function markFlashWordMastered() {
   };
 
   try {
-    await updateWord(masteredWord);
-    allWords = allWords.map(w => w.id === masteredWord.id ? masteredWord : w);
+    const savedWord = await saveLocalChange(masteredWord);
+    allWords = allWords.map(w => w.id === savedWord.id ? savedWord : w);
     flashWords = flashWords.filter(w => w.id !== masteredWord.id);
     if (flashIndex >= flashWords.length) flashIndex = Math.max(0, flashWords.length - 1);
     await refreshData();
+    const syncResult = await syncWithSupabase();
     renderFlashcard();
-    showToast('Kosakata ditandai sudah hafal dan masuk Bank Hafalan');
+    showToast(syncResult.status === 'synced'
+      ? 'Kosakata ditandai sudah hafal dan disinkronkan'
+      : 'Progres tersimpan lokal dan menunggu sinkronisasi');
   } catch (err) {
     console.error(err);
     showToast('Gagal menyimpan status hafalan');
@@ -1402,39 +1706,19 @@ function nextQuestion() {
 
 async function saveQuizProgress(word) {
   try {
-    await updateWord(word);
+    await saveLocalChange(word);
   } catch (err) {
     console.error('Failed to save quiz progress locally:', err);
     showToast('Gagal menyimpan progres kuis secara lokal');
     return;
   }
 
-  const index = allWords.findIndex(w => w.id === word.id);
-  if (index !== -1) allWords[index] = word;
-
-  if (!word.clientId || word.syncStatus !== 'synced') return;
-  if (!supabaseClient) {
-    console.error('[Supabase] Quiz progress was not sent because the client is unavailable.');
-    showToast('Progres tersimpan lokal, tetapi Supabase tidak tersedia');
-    return;
-  }
-
   try {
-    const { data, error } = await supabaseClient
-      .from('words')
-      .update({ progress: { ...word.progress } })
-      .eq('client_id', word.clientId)
-      .select('client_id')
-      .maybeSingle();
-
-    if (error) throw error;
-    if (!data || data.client_id !== word.clientId) {
-      console.error('[Supabase] No matching word was confirmed for the quiz progress update.');
-      showToast('Progres tersimpan lokal, tetapi data online tidak ditemukan');
-    }
+    const result = await syncWithSupabase();
+    if (result.status !== 'synced') showToast('Progres tersimpan lokal dan menunggu sinkronisasi');
   } catch (err) {
-    console.error('[Supabase] Quiz progress update failed:', err);
-    showToast('Progres tersimpan lokal, tetapi gagal diperbarui di Supabase');
+    console.error('[Sync] Quiz progress remains local and will be retried:', err);
+    showToast('Progres tersimpan lokal dan menunggu sinkronisasi');
   }
 }
 
@@ -1526,21 +1810,31 @@ document.getElementById('edit-cancel').onclick = () => {
 document.getElementById('edit-save').onclick = async () => {
   const w = allWords.find(x => x.id === currentEditId);
   if (!w) return;
-  w.kanji = document.getElementById('edit-kanji').value.trim();
-  w.kana = document.getElementById('edit-kana').value.trim();
-  w.arti = document.getElementById('edit-arti').value.trim();
-  if (!w.kanji || !w.kana || !w.arti) return showToast('Semua field harus diisi');
-  await updateWord(w);
+  const editedWord = {
+    ...w,
+    kanji: document.getElementById('edit-kanji').value.trim(),
+    kana: document.getElementById('edit-kana').value.trim(),
+    arti: document.getElementById('edit-arti').value.trim()
+  };
+  if (!editedWord.kanji || !editedWord.kana || !editedWord.arti) return showToast('Semua field harus diisi');
+  if (allWords.some(other => other.id !== editedWord.id && areDuplicateWords(other, editedWord))) {
+    return showToast('Kosakata tersebut sudah ada');
+  }
+  await saveLocalChange(editedWord);
   document.getElementById('edit-modal').classList.remove('show');
   await refreshData();
-  showToast('Kosakata diperbarui');
+  const result = await syncWithSupabase();
+  showToast(result.status === 'synced'
+    ? 'Kosakata diperbarui dan disinkronkan'
+    : 'Perubahan tersimpan lokal dan menunggu sinkronisasi');
 };
 
 async function deleteSingle(id) {
   if (!confirm('Hapus kosakata ini?')) return;
   await deleteWord(id);
   await refreshData();
-  showToast('Kosakata dihapus');
+  const result = await syncWithSupabase();
+  showToast(result.status === 'synced' ? 'Kosakata dihapus dan disinkronkan' : 'Penghapusan lokal menunggu sinkronisasi');
 }
 
 // ========== Backup ==========
@@ -1562,11 +1856,11 @@ document.getElementById('btn-import-backup').onclick = async () => {
   try {
     const data = JSON.parse(text);
     if (!Array.isArray(data)) throw new Error('Format tidak valid');
-    await clearAll();
+    await clearAll({ syncToSupabase: false });
     for (const w of data) {
       // Remove id so autoincrement works, or keep if we want
       const { id, ...rest } = w;
-      await addWord(rest, { syncToSupabase: false });
+      await addWord({ ...rest, syncStatus: 'pending' }, { syncToSupabase: false });
     }
     await refreshData();
     showToast('Backup berhasil diimpor');
@@ -1581,7 +1875,10 @@ document.getElementById('btn-clear-all').onclick = async () => {
   if (!confirm('Konfirmasi sekali lagi: semua kosakata dan progres akan hilang.')) return;
   await clearAll();
   await refreshData();
-  showToast('Semua data dihapus');
+  const result = await syncWithSupabase();
+  showToast(result.status === 'synced'
+    ? 'Semua data dihapus dan disinkronkan'
+    : 'Data dihapus lokal; penghapusan menunggu sinkronisasi');
 };
 
 // ========== Navigation ==========
@@ -1598,7 +1895,15 @@ document.querySelectorAll('.nav-item').forEach(item => {
 
 // ========== Init ==========
 testSupabaseConnection();
-openDB().then(refreshData).catch(err => {
+document.getElementById('btn-sync').onclick = syncWithSupabase;
+window.addEventListener('online', () => syncWithSupabase());
+window.addEventListener('offline', () => {
+  setSyncStatus('Offline. Perubahan lokal akan dicoba saat koneksi kembali.');
+});
+openDB().then(async () => {
+  await refreshData();
+  await syncWithSupabase();
+}).catch(err => {
   console.error(err);
   showToast('Gagal membuka database');
 });

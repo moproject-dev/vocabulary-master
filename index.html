@@ -823,6 +823,17 @@ function updateWord(word) {
   });
 }
 
+function updateWords(words) {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(STORE_NAME, 'readwrite');
+    const store = tx.objectStore(STORE_NAME);
+    words.forEach(word => store.put(word));
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error || new Error('Group update transaction failed'));
+    tx.onabort = () => reject(tx.error || new Error('Group update transaction aborted'));
+  });
+}
+
 async function saveLocalChange(word) {
   const updated = {
     ...word,
@@ -909,6 +920,7 @@ function fromSupabaseRecord(record) {
     throw new Error('Supabase word is missing progress data');
   }
 
+  const progressKeys = ['kanjiKana', 'kanaArti', 'artiKanji'];
   return {
     clientId: record.client_id,
     kanji: record.kanji,
@@ -920,7 +932,10 @@ function fromSupabaseRecord(record) {
       kanjiKana: record.progress.kanjiKana === true,
       kanaArti: record.progress.kanaArti === true,
       artiKanji: record.progress.artiKanji === true
-    }
+    },
+    legacyFalseKeys: progressKeys.filter(key =>
+      typeof record.progress[key] === 'string' && record.progress[key].trim().toLowerCase() === 'false'
+    )
   };
 }
 
@@ -1008,6 +1023,16 @@ function sameSyncCore(first, second) {
 function mergeProgress(first, second) {
   const keys = ['kanjiKana', 'kanaArti', 'artiKanji'];
   return Object.fromEntries(keys.map(key => [key, first?.[key] === true || second?.[key] === true]));
+}
+
+function mergeWordProgress(local, cloud) {
+  const progress = mergeProgress(local.progress, cloud.progress);
+  if (local.syncStatus === 'synced') {
+    (cloud.legacyFalseKeys || []).forEach(key => {
+      progress[key] = false;
+    });
+  }
+  return progress;
 }
 
 function setSyncStatus(message) {
@@ -1240,7 +1265,7 @@ async function syncWithSupabase() {
       const cloudChanged = base ? !sameSyncCore(cloudWord, base) : false;
       const divergent = localChanged && cloudChanged && !sameSyncCore(local, cloudWord);
       const unknownBaselineConflict = !base && !sameSyncCore(local, cloudWord);
-      const progress = mergeProgress(local.progress, cloudWord.progress);
+      const progress = mergeWordProgress(local, cloudWord);
 
       if (divergent || unknownBaselineConflict) {
         local.progress = progress;
@@ -1499,20 +1524,81 @@ function renderGroupsManage() {
     groups[w.group]++;
   });
   const keys = Object.keys(groups).sort().reverse();
+  const container = document.getElementById('manage-groups');
+  container.replaceChildren();
   if (keys.length === 0) {
-    document.getElementById('manage-groups').innerHTML = '<p style="color:var(--text-muted);">Belum ada kelompok.</p>';
+    const empty = document.createElement('p');
+    empty.style.color = 'var(--text-muted)';
+    empty.textContent = 'Belum ada kelompok.';
+    container.appendChild(empty);
     return;
   }
-  let html = '<table><thead><tr><th>Kelompok</th><th>Jumlah</th><th>Aksi</th></tr></thead><tbody>';
+
+  container.innerHTML = '<table><thead><tr><th>Kelompok</th><th>Jumlah</th><th>Aksi</th></tr></thead><tbody></tbody></table>';
+  const body = container.querySelector('tbody');
   keys.forEach(g => {
-    html += `<tr>
-      <td>${g}</td>
-      <td>${groups[g]}</td>
-      <td><button class="btn btn-danger btn-sm" onclick="deleteGroup('${g.replace(/'/g, "\\'")}')">Hapus Kelompok</button></td>
-    </tr>`;
+    const row = document.createElement('tr');
+    const name = document.createElement('td');
+    name.textContent = g;
+    row.appendChild(name);
+
+    const count = document.createElement('td');
+    count.textContent = groups[g];
+    row.appendChild(count);
+
+    const actions = document.createElement('td');
+    const editButton = document.createElement('button');
+    editButton.className = 'btn btn-secondary btn-sm';
+    editButton.textContent = 'Edit';
+    editButton.onclick = () => editGroup(g);
+    actions.appendChild(editButton);
+
+    const deleteButton = document.createElement('button');
+    deleteButton.className = 'btn btn-danger btn-sm';
+    deleteButton.style.marginLeft = '8px';
+    deleteButton.textContent = 'Hapus Kelompok';
+    deleteButton.onclick = () => deleteGroup(g);
+    actions.appendChild(deleteButton);
+
+    row.appendChild(actions);
+    body.appendChild(row);
   });
-  html += '</tbody></table>';
-  document.getElementById('manage-groups').innerHTML = html;
+}
+
+async function editGroup(group) {
+  const requestedName = prompt('Nama kelompok baru:', group);
+  if (requestedName === null) return;
+  const newGroup = requestedName.trim();
+  if (!newGroup) return showToast('Nama kelompok tidak boleh kosong');
+  if (newGroup === group) return;
+  if (allWords.some(word => word.group === newGroup && word.group !== group)) {
+    return showToast('Nama kelompok tersebut sudah digunakan');
+  }
+
+  const updatedWords = allWords
+    .filter(word => word.group === group)
+    .map(word => ({
+      ...word,
+      group: newGroup,
+      syncStatus: word.syncStatus === 'conflict' ? 'conflict' : 'pending'
+    }));
+  if (!updatedWords.length) return;
+
+  try {
+    await updateWords(updatedWords);
+    await refreshData();
+    const result = await syncWithSupabase();
+    if (result.status === 'synced' && result.conflicts === 0) {
+      showToast(`Kelompok diubah menjadi "${newGroup}" dan disinkronkan`);
+    } else if (result.status === 'synced') {
+      showToast(`Kelompok diubah lokal; ${result.conflicts} konflik perlu diselesaikan`);
+    } else {
+      showToast('Kelompok diubah lokal dan menunggu sinkronisasi');
+    }
+  } catch (err) {
+    console.error('[Groups] Group rename failed:', err);
+    showToast('Gagal mengubah kelompok');
+  }
 }
 
 async function deleteGroup(group) {
